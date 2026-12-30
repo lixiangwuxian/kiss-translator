@@ -1,0 +1,70 @@
+name: Sync upstream
+
+# 每天把上游 dev 合并到本 fork 的 dev。冲突或测试失败时任务失败且不推送，
+# GitHub 会按账号的 Actions 通知设置发送邮件。
+on:
+  schedule:
+    - cron: "23 1 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    # 防止该文件进入其他仓库后意外运行。
+    if: github.repository == 'lixiangwuxian/kiss-translator'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: dev
+          fetch-depth: 0
+          # 后续会运行上游代码，不在工作区保留写权限凭据。
+          persist-credentials: false
+
+      - name: Merge upstream
+        id: merge
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch --no-tags https://github.com/fishjar/kiss-translator.git dev
+          if git merge-base --is-ancestor FETCH_HEAD HEAD; then
+            echo "Already up to date."
+            exit 0
+          fi
+          if ! git merge --no-edit -m "chore: merge upstream dev" FETCH_HEAD; then
+            echo "::error::Upstream merge failed; resolve it manually."
+            git diff --name-only --diff-filter=U
+            exit 1
+          fi
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      - uses: pnpm/action-setup@v4
+        if: steps.merge.outputs.changed == 'true'
+        with:
+          version: 9.14.4
+      - uses: actions/setup-node@v4
+        if: steps.merge.outputs.changed == 'true'
+        with:
+          node-version: 24
+
+      - name: Test the merged result
+        if: steps.merge.outputs.changed == 'true'
+        env:
+          CI: "true"
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm test --watch=false src/builtin-plugins src/views/Options/Apis.test.js
+
+      - name: Push
+        if: steps.merge.outputs.changed == 'true'
+        env:
+          # GITHUB_TOKEN 不能推送对 workflow 文件的修改；上游改动这类文件时需要 SYNC_TOKEN。
+          TOKEN: ${{ secrets.SYNC_TOKEN || github.token }}
+        run: git push "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:dev
