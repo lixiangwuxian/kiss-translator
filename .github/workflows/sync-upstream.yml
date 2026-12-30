@@ -9,6 +9,8 @@ on:
 
 permissions:
   contents: write
+  # 用于合并后触发发布任务。
+  actions: write
 
 concurrency:
   group: sync-upstream
@@ -68,3 +70,14 @@ jobs:
           # GITHUB_TOKEN 不能推送对 workflow 文件的修改；上游改动这类文件时需要 SYNC_TOKEN。
           TOKEN: ${{ secrets.SYNC_TOKEN || github.token }}
         run: git push "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:dev
+
+      # GITHUB_TOKEN 的推送不会触发其他 workflow，需要显式启动；SYNC_TOKEN 的推送会自动触发。
+      - name: Publish the merged version
+        if: steps.merge.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HAS_SYNC_TOKEN: ${{ secrets.SYNC_TOKEN != '' }}
+        run: |
+          if [ "$HAS_SYNC_TOKEN" != "true" ]; then
+            gh workflow run publish-firefox.yml --repo "$GITHUB_REPOSITORY" --ref dev
+          fi
