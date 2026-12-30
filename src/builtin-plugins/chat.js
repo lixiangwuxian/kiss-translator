@@ -1,4 +1,5 @@
 import { nativeRequestBuilders } from "./requests";
+import { applyManualThinkingFormat } from "./thinking";
 import { fetchData } from "../libs/fetch";
 import { parseJsonObj } from "../libs/utils";
 import { parseChatResponse } from "../providers/sdk/openai";
@@ -65,6 +66,7 @@ export async function chatNative(input, api, ctx) {
       apiSlug: api.apiSlug,
       url: request.url,
     });
+  applyManualThinkingFormat(body, api);
   if (api.customBody?.trim()) Object.assign(body, parseJsonObj(api.customBody));
   const data = await fetchData(
     request.url,

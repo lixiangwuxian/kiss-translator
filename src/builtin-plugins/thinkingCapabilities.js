@@ -587,6 +587,33 @@ export const THINKING_API_REGISTRY = {
   },
 };
 
+// 白名单未收录的模型由用户指定服务端接受的参数格式；label 即实际字段名，无需翻译。
+const THINKING_FORMAT_OPTIONS = [
+  { value: "thinking", label: "thinking.type" },
+  { value: "enable_thinking", label: "enable_thinking" },
+  { value: "reasoning_effort", label: "reasoning_effort" },
+  {
+    value: "chat_template_kwargs",
+    label: "chat_template_kwargs.enable_thinking",
+  },
+  { value: "reasoning", label: "reasoning" },
+];
+
+/**
+ * 返回接口可手动指定的思考参数格式。
+ * @param {string} apiType 翻译接口类型。
+ * @returns {Array<{value: string, label: string}>} 可选格式；不支持手动指定时为空数组。
+ */
+export const getThinkingFormatOptions = (apiType) => {
+  // Gemini 原生协议会拒绝未知顶层字段，不提供 OpenAI 兼容格式。
+  if (!THINKING_API_REGISTRY[apiType] || apiType === OPT_TRANS_GEMINI)
+    return [];
+  // Claude Messages 只接受原生 thinking 字段。
+  if (apiType === OPT_TRANS_CLAUDE)
+    return THINKING_FORMAT_OPTIONS.filter((item) => item.value === "thinking");
+  return THINKING_FORMAT_OPTIONS;
+};
+
 /**
  * 返回当前接口和模型可确认的思考能力。
  * @param {Object} options 能力查询参数。

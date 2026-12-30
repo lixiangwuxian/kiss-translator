@@ -4,10 +4,12 @@ import {
   normalizeGeminiModelName,
   GEMINI25_BUDGETS,
   getThinkingCapability,
+  getThinkingFormatOptions,
   getGeminiThinkingEfforts,
   rejectsOpenAISampling,
 } from "./thinkingCapabilities";
 import {
+  OPT_TRANS_CLAUDE,
   OPT_TRANS_GEMINI_2,
   OPT_TRANS_OPENAI,
   OPT_TRANS_EPHONEAI,
@@ -195,8 +197,53 @@ const applyThinkingParameters = (body, options) => {
   });
 };
 
+/**
+ * 为白名单未收录的模型写入用户手动指定格式的思考参数。
+ * 在自定义 Body 合并之前调用，使自定义 Body 仍具有最高优先级。
+ * @param {Object} body 待发送的请求体，会被原地修改。
+ * @param {Object} api 接口配置。
+ */
+const applyManualThinkingFormat = (body, api) => {
+  const { apiType, thinkingFormat, thinkingMode, thinkingEffort } = api;
+  if (!body || !["enabled", "disabled"].includes(thinkingMode)) return;
+  // 具体强度（含 null）说明设置页已确认模型能力，例如 OpenRouter 的动态目录。
+  if (thinkingEffort !== undefined && thinkingEffort !== "_default") return;
+  if (
+    !getThinkingFormatOptions(apiType).some(
+      (item) => item.value === thinkingFormat
+    ) ||
+    getThinkingCapability(api)
+  )
+    return;
+
+  const enabled = thinkingMode === "enabled";
+  switch (thinkingFormat) {
+    case "thinking":
+      body.thinking = {
+        type:
+          enabled && apiType === OPT_TRANS_CLAUDE ? "adaptive" : thinkingMode,
+      };
+      break;
+    case "enable_thinking":
+      body.enable_thinking = enabled;
+      break;
+    case "reasoning_effort":
+      // 该格式没有布尔开关，开启时取各家普遍支持的中档强度。
+      body.reasoning_effort = enabled ? "medium" : "none";
+      break;
+    case "chat_template_kwargs":
+      body.chat_template_kwargs = { enable_thinking: enabled };
+      break;
+    case "reasoning":
+      body.reasoning = enabled ? { enabled: true } : { effort: "none" };
+      break;
+    default:
+  }
+};
+
 export {
   applyThinkingParameters,
+  applyManualThinkingFormat,
   THINKING_ADAPTERS,
   applyDeepSeekThinking,
   applyBooleanThinking,

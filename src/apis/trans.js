@@ -12,6 +12,7 @@ import {
   requireConversationInput,
 } from "../builtin-plugins/messages";
 import { nativeRequestBuilders as genReqFuncs } from "../builtin-plugins/requests";
+import { applyManualThinkingFormat } from "../builtin-plugins/thinking";
 
 import {
   OPT_TRANS_OPENCODEGO,
@@ -706,6 +707,8 @@ export const genTransReq = async ({ renderedPrompts, ...args }) => {
       body.generationConfig.responseMimeType = "application/json";
     }
   }
+
+  applyManualThinkingFormat(body, args);
 
   // 合并用户自定义headers和body
   if (apiType !== OPT_TRANS_LOCALAI && customHeader?.trim()) {

@@ -2812,6 +2812,41 @@ describe("Apis unknown model thinking warning", () => {
     }
   );
 
+  test("clears the warning and tests with the manually selected format", async () => {
+    apiTranslate.mockResolvedValue({ trText: "你好" });
+    const view = await renderApis(
+      createApi({ model: "unknown-model", thinkingMode: "disabled" })
+    );
+    await act(async () => {
+      Simulate.change(getInput(view.container, "thinkingFormat"), {
+        target: { name: "thinkingFormat", value: "enable_thinking" },
+      });
+    });
+    expect(
+      getInput(view.container, "thinkingMode").getAttribute("aria-invalid")
+    ).toBe("false");
+    expect(view.container.textContent).not.toContain(
+      "thinking_unknown_model_helper"
+    );
+    const testButton = Array.from(
+      view.container.querySelectorAll("button")
+    ).find((button) => button.textContent === "快捷翻译测试");
+    await act(async () => {
+      Simulate.click(testButton);
+      await Promise.resolve();
+    });
+    expect(apiTranslate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        apiSetting: expect.objectContaining({
+          thinkingMode: "disabled",
+          thinkingFormat: "enable_thinking",
+        }),
+      })
+    );
+
+    view.unmount();
+  });
+
   test("keeps unresolved OpenRouter defaults in the unknown state", async () => {
     const view = await renderApis(
       createApi({

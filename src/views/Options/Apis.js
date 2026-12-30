@@ -113,6 +113,7 @@ import {
   THINKING_API_REGISTRY,
   getOpenRouterThinkingCapability,
   getThinkingCapability,
+  getThinkingFormatOptions,
   isThinkingMinimumFallback,
   normalizeThinkingSettings,
   DEFAULT_NOBATCH_PROMPT_SLUG,
@@ -602,6 +603,7 @@ function LegacyApiFields({
     aiTerms = "",
     thinkingMode = "disabled",
     thinkingEffort = "_default",
+    thinkingFormat = "",
     batchPromptSlug = "",
     nobatchPromptSlug = "",
     subtitlePromptSlug = "",
@@ -677,8 +679,20 @@ function LegacyApiFields({
     hasStreaming || (hasTextRuntime && API_SPE_TYPES.context.has(apiType));
   const hasMoreFields =
     sourceType === "network" || hasTextRuntime || hasTranslation;
+  // 仅在自动识别失败时提供手动格式；已识别的模型始终使用内置能力表。
+  const thinkingFormats =
+    isUnknownThinkingModel && thinkingMode !== "auto"
+      ? getThinkingFormatOptions(apiType)
+      : [];
+  const selectedThinkingFormat = thinkingFormats.some(
+    (item) => item.value === thinkingFormat
+  )
+    ? thinkingFormat
+    : "";
   const showUnknownThinkingWarning =
-    isUnknownThinkingModel && thinkingMode !== "auto";
+    isUnknownThinkingModel &&
+    thinkingMode !== "auto" &&
+    !selectedThinkingFormat;
   const showMinimumThinkingHelper = isThinkingMinimumFallback({
     capability: thinkingCapability,
     thinkingMode,
@@ -1358,6 +1372,8 @@ function LegacyApiFields({
               mode={thinkingMode}
               effort={selectedThinkingEffort}
               efforts={thinkingEfforts}
+              format={selectedThinkingFormat}
+              formats={thinkingFormats}
               onChange={(name, value) =>
                 handleChange({ target: { name, value } })
               }

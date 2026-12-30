@@ -13,6 +13,8 @@ export default function ThinkingOptions({
   error = false,
   showEffort = false,
   allowDefaultEffort = true,
+  format = "",
+  formats = [],
 }) {
   const Container = inline ? Fragment : Box;
   const i18n = useI18n();
@@ -52,6 +54,27 @@ export default function ThinkingOptions({
           {i18n("thinking_mode_disabled", "关闭思考")}
         </MenuItem>
       </TextField>
+      {formats.length > 0 && (
+        <TextField
+          select
+          fullWidth
+          size="small"
+          name="thinkingFormat"
+          value={format}
+          label={i18n("thinking_format", "思考参数格式")}
+          onChange={(event) => onChange("thinkingFormat", event.target.value)}
+          SelectProps={{ displayEmpty: true }}
+          InputLabelProps={{ shrink: true }}
+          helperText={i18n("thinking_format_helper")}
+        >
+          <MenuItem value="">{i18n("thinking_format_none", "不发送")}</MenuItem>
+          {formats.map((option) => (
+            <MenuItem key={option.value} value={option.value}>
+              {option.label}
+            </MenuItem>
+          ))}
+        </TextField>
+      )}
       {(mode === "enabled" || showEffort) && efforts && (
         <TextField
           select

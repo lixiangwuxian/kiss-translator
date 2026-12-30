@@ -68,6 +68,7 @@ export const builtinSettingFields = [
     "subtitlePrompt",
     "thinkingMode",
     "thinkingEffort",
+    "thinkingFormat",
     "streamRenderMode",
   ].map((key) => ({
     key,
