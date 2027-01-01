@@ -339,6 +339,57 @@ describe("pipelineCore", () => {
     ]);
   });
 
+  test("restores vertical text returned one character per line", async () => {
+    const box = (top) => [
+      [10, top],
+      [30, top],
+      [30, top + 20],
+      [10, top + 20],
+    ];
+    const recognize = async (capability, response, layoutApiSlug) => {
+      createNativeRegistry.mockImplementation(() => {
+        const registry = mockCreateNativeRegistry();
+        return {
+          invoke: (apiSlug, requested, ...args) => ({
+            ...registry.invoke(apiSlug, requested, ...args),
+            ...(requested === capability && {
+              result: Promise.resolve(response),
+            }),
+          }),
+        };
+      });
+      try {
+        return await executeImageRecognition({
+          imageBlob: new Blob(["fake-image"], { type: "image/png" }),
+          recognitionService: {
+            apiSlug: capability === "parseImage" ? "mock-vlm" : "mock-ocr",
+            capability,
+          },
+          layoutApiSlug,
+          setting: mockSetting,
+        });
+      } finally {
+        createNativeRegistry.mockImplementation(mockCreateNativeRegistry);
+      }
+    };
+    const ocr = {
+      text: "縦\n書\nき",
+      items: [..."縦書き"].map((text, i) => ({ text, poly: box(i * 24) })),
+    };
+    for (const layout of ["mock-layout", undefined]) {
+      const { items } = await recognize("recognizeText", ocr, layout);
+      expect(items).toHaveLength(1);
+      expect(items[0]).toMatchObject({ text: "縦書き", vertical: true });
+    }
+    const vlm = await recognize(
+      "parseImage",
+      { text: "縦\n書\nき" },
+      "mock-layout"
+    );
+    expect(vlm.items).toHaveLength(1);
+    expect(vlm.items[0]).toMatchObject({ text: "縦書き", vertical: true });
+  });
+
   test("prepares VLM crops with the normalized input policy using the real image preparation code", async () => {
     prepareImage.mockImplementation(
       jest.requireActual("../localAi/core/inputLimits").prepareImage

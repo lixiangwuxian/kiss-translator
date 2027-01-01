@@ -8,6 +8,7 @@ import { invokeBackgroundPlugin } from "../providers/backgroundInvocation";
 import { createNativeRegistry } from "../builtin-plugins/runtime";
 import { fileError } from "./protocol";
 import { normalizeImageResult } from "../providers/imageResult";
+import { restoreStackedResult } from "../libs/imageTranslate/stackedText";
 
 export async function getInputPolicy() {
   try {
@@ -37,7 +38,7 @@ export async function invokeImageProvider(
       image: assets.put(prepared.blob),
       imageSize: prepared.size,
     };
-    return await cachedFileResult({
+    const output = await cachedFileResult({
       api,
       capability,
       policy: await getInputPolicy(),
@@ -106,6 +107,10 @@ export async function invokeImageProvider(
         }
       },
     });
+    // 放在缓存之后处理，旧缓存里逐字成行的竖排结果也能还原。
+    return capability === "analyzeLayout"
+      ? output
+      : restoreStackedResult(output);
   } finally {
     assets.clear();
   }

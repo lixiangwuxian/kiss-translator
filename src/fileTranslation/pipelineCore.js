@@ -285,14 +285,17 @@ export async function executeImageRecognition({
             item.text?.trim()
           );
           const hasLines = !extended && hasCompleteCoordinates(lines);
-          const vertical = hasLines && isVerticalLines(lines);
+          const vertical = hasLines
+            ? isVerticalLines(lines)
+            : Boolean(cropResult.vertical);
           const cropItems = extended
             ? imageResultItems(cropResult, imageInput.targetLanguage)
             : [
                 {
                   text:
                     // OCR 默认从左到右拼接，竖排须改为从右到左，否则语序会乱。
-                    (vertical &&
+                    (hasLines &&
+                      vertical &&
                       sortVerticalLines(lines)
                         .map((line) => line.text.trim())
                         .join("\n")) ||
@@ -322,6 +325,8 @@ export async function executeImageRecognition({
                 ? null
                 : region.polygon.map(([x, y]) => [x * sx, y * sy]),
               ...(textPoly && { textPoly: offsetPoly(textPoly), vertical }),
+              // 无坐标时只在逐字换行这一明确证据下标记竖排，其余仍按区域形状判断。
+              ...(!hasLines && !extended && vertical && { vertical }),
               regionPoly: offsetPoly(item.regionPoly),
               type: item.type || region.type,
               order: region.order,

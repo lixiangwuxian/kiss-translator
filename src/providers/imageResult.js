@@ -167,6 +167,7 @@ export function imageResultItems(result, targetLanguage) {
         regionPoly: r.poly,
         type: r.type,
         order: r.order,
+        ...(r.vertical && { vertical: true }),
       }));
   if (result.translation)
     return [

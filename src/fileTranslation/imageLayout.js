@@ -237,6 +237,7 @@ export async function recognizeImageWithLayout(
       } else if (result.text?.trim())
         items.push({
           text: result.text.trim(),
+          ...(result.vertical && { vertical: true }),
           poly: null,
           regionPoly: region.poly,
           box: region.box,

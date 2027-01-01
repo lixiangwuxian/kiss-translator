@@ -3,10 +3,10 @@
  * @description 判断识别文字是否竖排，并按竖排习惯（从右到左、从上到下）排序。
  */
 
-const CJK_RE =
+export const CJK_RE =
   /[\u3040-\u30ff\uac00-\ud7af\uff66-\uff9f]|\p{Script=Han}|\p{Script=Hangul}/u;
 
-const bounds = (poly) => {
+export const bounds = (poly) => {
   const xs = poly.map(([x]) => x);
   const ys = poly.map(([, y]) => y);
   const left = Math.min(...xs);
@@ -18,7 +18,8 @@ const bounds = (poly) => {
     height: Math.max(...ys) - top,
   };
 };
-const charCount = (text) => [...String(text || "").replace(/\s/g, "")].length;
+export const charCount = (text) =>
+  [...String(text || "").replace(/\s/g, "")].length;
 
 /** 多行文字以字数较多的方向为准；单字行无法判断方向，不参与。 */
 export function isVerticalLines(lines) {

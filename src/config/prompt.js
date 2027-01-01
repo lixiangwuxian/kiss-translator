@@ -134,7 +134,7 @@ export const PRESET_PROMPTS = [
     name: "视觉解析（Markdown）",
     systemPrompt: "",
     userPrompt:
-      "Extract all visible text from the image in its original language. Preserve reading order, paragraph breaks, and table structure. Do not translate, summarize, or invent missing or unreadable content. Return only the extracted content in Markdown, without explanations or Markdown code fences.",
+      "Extract all visible text from the image in its original language. Preserve reading order, paragraph breaks, and table structure. For vertical writing, read columns from right to left and write each column as one continuous line, never one character per line. Do not translate, summarize, or invent missing or unreadable content. Return only the extracted content in Markdown, without explanations or Markdown code fences.",
   },
   ...[
     ["vlm-glm-text", "GLM-OCR Document", "Text Recognition:"],
@@ -158,7 +158,7 @@ export const PRESET_PROMPTS = [
     [
       "vlm-image-bilingual",
       "双语解析",
-      'Extract all visible original text in reading order and translate it into {{to}}. Return exactly {"format":"text","text":"the complete original text","translation":{"text":"the complete translation","targetLanguage":"{{to}}","format":"text"}}. Omit layout.',
+      'Extract all visible original text in reading order and translate it into {{to}}. For vertical writing, read columns from right to left and write each column as one continuous line, never one character per line. Return exactly {"format":"text","text":"the complete original text","translation":{"text":"the complete translation","targetLanguage":"{{to}}","format":"text"}}. Omit layout.',
     ],
   ].map(([slug, name, userPrompt]) => ({
     slug,
