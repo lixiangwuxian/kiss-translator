@@ -18,8 +18,8 @@ describe("overlayRows", () => {
         { translation: "", poly },
       ])
     ).toEqual([
-      { target: "甲", poly: textPoly },
-      { target: "乙", poly },
+      { target: "甲", poly: textPoly, source: "" },
+      { target: "乙", poly, source: "" },
     ]);
   });
 
@@ -30,7 +30,7 @@ describe("overlayRows", () => {
         { translation: "图中文字", type: "image", poly, textPoly },
         { translation: "表", type: "table", poly, textPoly },
       ])
-    ).toEqual([{ target: "图中文字", poly: textPoly }]);
+    ).toEqual([{ target: "图中文字", poly: textPoly, source: "" }]);
   });
 });
 

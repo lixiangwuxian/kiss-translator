@@ -5,6 +5,7 @@
  */
 
 import { logger } from "../log";
+import { isVerticalRow } from "./textOrientation";
 
 export const IMAGE_FONT_OPTIONS = [
   {
@@ -172,6 +173,101 @@ export function layoutImageText(text, boxW, boxH, measure) {
   return largestFit(false) ?? largestFit(true);
 }
 
+// 竖排时需要转 90° 的括号、长音与连接符号；顿号、句号、逗号则移到字格右上角。
+const VERTICAL_ROTATED = new Set(
+  "「」『』（）【】〔〕〈〉《》｛｝［］〖〗ー～〜＝"
+);
+const VERTICAL_CORNER = new Set("、。，．");
+const isUprightChar = (ch) =>
+  IMAGE_TEXT_CJK_RE.test(ch) || /\p{Script=Han}/u.test(ch);
+
+/** 将一列拆为直立字符、并排的两位以内数字，以及整体转 90° 的西文片段。 */
+function verticalRuns(text) {
+  const runs = [];
+  for (const ch of text) {
+    const last = runs[runs.length - 1];
+    if (isUprightChar(ch))
+      runs.push({ text: ch, type: VERTICAL_ROTATED.has(ch) ? "turn" : "char" });
+    else if (last?.type === "latin") last.text += ch;
+    else runs.push({ text: ch, type: "latin" });
+  }
+  for (const run of runs) {
+    if (run.type !== "latin") continue;
+    if (/^\d{1,2}$/.test(run.text)) run.type = "char";
+    else if (/^[!?]{1,2}$/.test(run.text)) run.type = "char";
+  }
+  return runs;
+}
+
+/** 竖排绘制：自上而下，各列从右到左。 */
+function drawVerticalText(ctx, text, { minX, minY, boxW, boxH, fontCss }) {
+  const setFont = (size) => {
+    ctx.font = `bold ${size}px ${fontCss}`;
+  };
+  const advance = (run, size) =>
+    run.type === "latin" ? ctx.measureText(run.text).width : size;
+  const measure = (value, size) => {
+    setFont(size);
+    return verticalRuns(value).reduce(
+      (sum, run) => sum + advance(run, size),
+      0
+    );
+  };
+  // 竖排等价于把宽高对调后的横排，因此复用同一套换行与避头尾规则。
+  const layout = layoutImageText(text, boxH, boxW, measure);
+  const size = layout?.fontSize ?? IMAGE_TEXT_MIN_FONT;
+  const columns = layout?.lines ?? [text];
+  const pitch = size * IMAGE_TEXT_LINE_HEIGHT;
+  // 最小字号仍放不下时沿列方向压缩，保证不越出识别框。
+  const squeeze = Math.min(1, boxH / Math.max(1, measure(columns[0], size)));
+  setFont(size);
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+
+  const right = minX + boxW / 2 + (pitch * columns.length) / 2;
+  columns.forEach((column, index) => {
+    ctx.save();
+    ctx.translate(right - pitch * (index + 0.5), minY);
+    if (!layout) ctx.scale(1, squeeze);
+    // 单列居中，多列顶端对齐
+    let y =
+      columns.length === 1 && layout
+        ? Math.max(0, (boxH - measure(column, size)) / 2)
+        : 0;
+    for (const run of verticalRuns(column)) {
+      const length = advance(run, size);
+      const center = y + length / 2;
+      if (run.type === "char") {
+        let dx = 0;
+        let dy = 0;
+        if (VERTICAL_CORNER.has(run.text)) {
+          // 各字体的标点位置不同，按实际墨迹移到右上角。
+          const ink = ctx.measureText(run.text);
+          dx =
+            size * 0.28 -
+            ((ink.actualBoundingBoxRight || 0) -
+              (ink.actualBoundingBoxLeft || 0)) /
+              2;
+          dy =
+            -size * 0.28 -
+            ((ink.actualBoundingBoxDescent || 0) -
+              (ink.actualBoundingBoxAscent || 0)) /
+              2;
+        }
+        ctx.fillText(run.text, dx, center + dy, size);
+      } else {
+        ctx.save();
+        ctx.translate(0, center);
+        ctx.rotate(Math.PI / 2);
+        ctx.fillText(run.text, 0, 0);
+        ctx.restore();
+      }
+      y += length;
+    }
+    ctx.restore();
+  });
+}
+
 /**
  * 基于 Canvas 将 OCR 识别框中的原文替换绘制为译文，生成译图 Blob
  */
@@ -220,6 +316,7 @@ export async function synthesizeTranslatedImage(imageBlob, rows, options = {}) {
     const preservePolygons = options.preservePolygons || [];
 
     // 逐个替换文字位置
+    const pending = [];
     for (const row of rows) {
       if (!row.target || !row.poly || row.poly.length < 3) continue;
 
@@ -233,8 +330,10 @@ export async function synthesizeTranslatedImage(imageBlob, rows, options = {}) {
       const boxH = maxY - minY;
       if (boxW <= 2 || boxH <= 2) continue;
 
-      const padX = Math.max(2, Math.round(boxW * 0.02));
-      const padY = Math.max(2, Math.round(boxH * 0.04));
+      // 文字行进方向留白较小，行高方向较大；竖排时两者对调。
+      const [ratioX, ratioY] = isVerticalRow(row) ? [0.04, 0.02] : [0.02, 0.04];
+      const padX = Math.max(2, Math.round(boxW * ratioX));
+      const padY = Math.max(2, Math.round(boxH * ratioY));
 
       // 沿遮罩外缘采样背景色。识别框常紧贴笔画，平均值会混入文字颜色而发灰，
       // 因此多点取样后取中位数，少量落在文字或边线上的点不影响结果。
@@ -281,13 +380,23 @@ export async function synthesizeTranslatedImage(imageBlob, rows, options = {}) {
       const brightness = (bgR * 299 + bgG * 587 + bgB * 114) / 1000;
       const textColor = brightness > 128 ? "#111827" : "#F9FAFB";
 
-      // 自适应字号并绘制译文；放得下时自动换行，否则回退为单行压缩
+      pending.push({ row, minX, minY, boxW, boxH, textColor });
+    }
+
+    // 先遮盖全部原文再写译文，避免相邻行列的遮罩切掉已写好的字。
+    for (const { row, minX, minY, boxW, boxH, textColor } of pending) {
       const text = String(row.target).trim();
+      ctx.fillStyle = textColor;
+      if (isVerticalRow(row)) {
+        drawVerticalText(ctx, text, { minX, minY, boxW, boxH, fontCss });
+        continue;
+      }
+
+      // 自适应字号并绘制译文；放得下时自动换行，否则回退为单行压缩
       const layout = layoutImageText(text, boxW, boxH, (s, size) => {
         ctx.font = `bold ${size}px ${fontCss}`;
         return ctx.measureText(s).width;
       });
-      ctx.fillStyle = textColor;
 
       if (layout && layout.lines.length > 1) {
         // 多行译文按段落排版：左上对齐

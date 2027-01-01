@@ -119,7 +119,7 @@ describe("ImageTranslateBox staged actions", () => {
     expect(onTranslated).toHaveBeenCalledTimes(1);
     expect(onTranslated).toHaveBeenCalledWith({
       imageBlob,
-      rows: [{ target: "你好", poly }],
+      rows: [{ target: "你好", poly, source: "Hi" }],
     });
     render({ overlayState: "shown" });
     expect(onTranslated).toHaveBeenCalledTimes(1);

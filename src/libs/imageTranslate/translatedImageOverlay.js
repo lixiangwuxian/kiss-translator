@@ -29,7 +29,17 @@ export function overlayRows(items = []) {
     if (TABULAR_REGION_TYPES.has(item.type) || (isGraphic && !item.textPoly))
       return [];
     const poly = [item.textPoly, item.poly, item.regionPoly].find(isPolygon);
-    return poly ? [{ target, poly }] : [];
+    if (!poly) return [];
+    return [
+      {
+        target,
+        poly,
+        source: item.original || item.text || "",
+        ...(typeof item.vertical === "boolean" && { vertical: item.vertical }),
+        // 布局区域的坐标是整块范围，不能直接用宽高比判断文字方向。
+        ...(!item.textPoly && item.type && { isRegion: true }),
+      },
+    ];
   });
 }
 

@@ -2236,6 +2236,7 @@ export default function FileTranslateView() {
           enabled: true,
           translated: hasReusableImageTranslation(item, taskScene.toLang),
           poly: item.poly,
+          ...(item.vertical && { vertical: true }),
           box: item.box,
           ...(item.type && { type: item.type }),
           ...(item.label && { label: item.label }),

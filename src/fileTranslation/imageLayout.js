@@ -1,4 +1,8 @@
 import { hasCompleteCoordinates } from "./recognition";
+import {
+  isVerticalLines,
+  sortVerticalLines,
+} from "../libs/imageTranslate/textOrientation";
 
 const check = (signal) => {
   if (signal?.aborted) throw new DOMException("已取消", "AbortError");
@@ -108,9 +112,11 @@ export function groupImageTextByLayout(recognized, layout) {
         ? aa[0] - bb[0]
         : aa[1] - bb[1];
     });
+    const vertical = isVerticalLines(group);
     return [
       {
-        text: group
+        ...(vertical && { vertical }),
+        text: (vertical ? sortVerticalLines(group) : group)
           .map((item) => item.text.trim())
           .join(" ")
           .replace(/([\u3400-\u9fff]) (?=[\u3400-\u9fff])/g, "$1"),

@@ -19,6 +19,10 @@ import { getInputPolicy, invokeImageProvider } from "./imageProvider";
 import { buildImageParseInput } from "./imageParsing";
 import { hasCompleteCoordinates, recognitionFeature } from "./recognition";
 import { getSettingWithDefault } from "../libs/storage";
+import {
+  isVerticalLines,
+  sortVerticalLines,
+} from "../libs/imageTranslate/textOrientation";
 
 function boundingPolygon(points) {
   const xs = points.map(([x]) => x);
@@ -277,11 +281,21 @@ export async function executeImageRecognition({
             imageInput.protocol === "image-json" ||
             cropResult.translation ||
             cropResult.layout;
+          const lines = (cropResult.items || []).filter((item) =>
+            item.text?.trim()
+          );
+          const hasLines = !extended && hasCompleteCoordinates(lines);
+          const vertical = hasLines && isVerticalLines(lines);
           const cropItems = extended
             ? imageResultItems(cropResult, imageInput.targetLanguage)
             : [
                 {
                   text:
+                    // OCR 默认从左到右拼接，竖排须改为从右到左，否则语序会乱。
+                    (vertical &&
+                      sortVerticalLines(lines)
+                        .map((line) => line.text.trim())
+                        .join("\n")) ||
                     cropResult.text?.trim() ||
                     (cropResult.items || [])
                       .map((i) => i.text || "")
@@ -291,14 +305,9 @@ export async function executeImageRecognition({
               ];
           // 区域框常含留白或插图；识别服务给出完整的行坐标时，
           // 另存文字的紧致范围，供译图覆盖使用，不影响原有区域坐标。
-          const textPoly =
-            !extended && hasCompleteCoordinates(cropResult.items || [])
-              ? boundingPolygon(
-                  cropResult.items
-                    .filter((item) => item.text?.trim())
-                    .flatMap((item) => item.poly)
-                )
-              : null;
+          const textPoly = hasLines
+            ? boundingPolygon(lines.flatMap((line) => line.poly))
+            : null;
           for (const item of cropItems) {
             if (!item.text?.trim() && !item.translation?.trim() && !item.error)
               continue;
@@ -312,7 +321,7 @@ export async function executeImageRecognition({
               poly: extended
                 ? null
                 : region.polygon.map(([x, y]) => [x * sx, y * sy]),
-              ...(textPoly && { textPoly: offsetPoly(textPoly) }),
+              ...(textPoly && { textPoly: offsetPoly(textPoly), vertical }),
               regionPoly: offsetPoly(item.regionPoly),
               type: item.type || region.type,
               order: region.order,
