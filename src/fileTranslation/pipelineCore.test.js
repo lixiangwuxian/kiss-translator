@@ -320,6 +320,25 @@ describe("pipelineCore", () => {
     ]);
   });
 
+  test("keeps tight text bounds when a positioned OCR reads a layout region", async () => {
+    const result = await executeImageRecognition({
+      imageBlob: new Blob(["fake-image"], { type: "image/png" }),
+      recognitionService: {
+        apiSlug: "mock-ocr",
+        capability: "recognizeText",
+      },
+      layoutApiSlug: "mock-layout",
+      setting: mockSetting,
+    });
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0].textPoly).toEqual([
+      [10, 10],
+      [300, 10],
+      [300, 90],
+      [10, 90],
+    ]);
+  });
+
   test("prepares VLM crops with the normalized input policy using the real image preparation code", async () => {
     prepareImage.mockImplementation(
       jest.requireActual("../localAi/core/inputLimits").prepareImage

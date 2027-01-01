@@ -91,6 +91,49 @@ describe("ImageTranslateBox staged actions", () => {
     expect(props.setShowBox).toHaveBeenCalledWith(false);
   });
 
+  test("hands each finished translation to the image overlay once", async () => {
+    const poly = [
+      [0, 0],
+      [10, 0],
+      [10, 10],
+    ];
+    const imageBlob = new Blob(["image"]);
+    const onTranslated = jest.fn();
+    const render = (extra) =>
+      act(() =>
+        root.render(
+          <ImageTranslateBox
+            {...props}
+            imageBlob={imageBlob}
+            onTranslated={onTranslated}
+            {...extra}
+          />
+        )
+      );
+    render();
+    sendBgMsg.mockResolvedValue({
+      success: true,
+      result: { items: [{ original: "Hi", translation: "你好", poly }] },
+    });
+    await act(async () => header().onRunAction("all", { forceAll: true }));
+    expect(onTranslated).toHaveBeenCalledTimes(1);
+    expect(onTranslated).toHaveBeenCalledWith({
+      imageBlob,
+      rows: [{ target: "你好", poly }],
+    });
+    render({ overlayState: "shown" });
+    expect(onTranslated).toHaveBeenCalledTimes(1);
+    expect(content().overlayState).toBe("shown");
+
+    sendBgMsg.mockResolvedValue({
+      success: true,
+      result: { items: [{ original: "Hi", translation: "你好", poly: null }] },
+    });
+    await act(async () => header().onRunAction("all", { forceAll: true }));
+    expect(onTranslated).toHaveBeenCalledTimes(1);
+    expect(content().overlayState).toBe("unavailable");
+  });
+
   test("reparses the whole image after displaying automatically detected regions", async () => {
     const recognitionService = { apiSlug: "doc", capability: "parseImage" };
     const setting = {

@@ -30,6 +30,8 @@ export default function ImageTranslateContent({
   onViewModeChange,
   onRetry,
   onRetryItem,
+  overlayState = "", // "shown" | "hidden" | "failed" | "unavailable" | ""
+  onToggleOverlay,
   actions,
   i18n = (k, d) => d || k,
 }) {
@@ -172,6 +174,31 @@ export default function ImageTranslateContent({
           gap: 1.5,
         }}
       >
+        {(overlayState === "shown" || overlayState === "hidden") && (
+          <Button
+            size="small"
+            variant="outlined"
+            sx={{ alignSelf: "flex-start", textTransform: "none" }}
+            onClick={() => onToggleOverlay?.(overlayState !== "shown")}
+          >
+            {overlayState === "shown"
+              ? i18n("image_overlay_show_original", "看原图")
+              : i18n("image_overlay_show_translated", "看译图")}
+          </Button>
+        )}
+        {(overlayState === "failed" || overlayState === "unavailable") && (
+          <Alert severity="info">
+            {overlayState === "failed"
+              ? i18n(
+                  "image_overlay_failed",
+                  "译图合成失败，请查看下方文字结果。"
+                )
+              : i18n(
+                  "image_overlay_no_position",
+                  "没有可用的文字位置，无法把译文覆盖到原图。可改用本地 OCR，或选择界面分析服务。"
+                )}
+          </Alert>
+        )}
         {recognitionErrors.length > 0 && (
           <Alert severity="warning">
             {i18n(

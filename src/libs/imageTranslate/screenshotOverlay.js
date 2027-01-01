@@ -50,6 +50,8 @@ export class ScreenshotOverlay {
   #layoutState = "idle"; // "idle" | "loading" | "active"
   #layoutRegions = [];
   #showLayoutOverlay = true;
+  #translatedCanvas = null;
+  #translatedVisible = true;
   #abortController = null;
   #layoutTaskId = null;
   #currentSessionId = 0;
@@ -78,6 +80,17 @@ export class ScreenshotOverlay {
 
   setTaskState(busy) {
     this.#taskBusy = busy;
+    this.#render();
+  }
+
+  setTranslatedImage(canvas) {
+    this.#translatedCanvas = canvas;
+    this.#translatedVisible = true;
+    this.#render();
+  }
+
+  setTranslatedVisible(visible) {
+    this.#translatedVisible = visible;
     this.#render();
   }
 
@@ -347,6 +360,7 @@ export class ScreenshotOverlay {
   }
 
   #invalidateSelection() {
+    this.#translatedCanvas = null;
     this.setLayoutState(null);
     this.#cropSize = null;
     this.#onSelectionChange?.();
@@ -871,6 +885,8 @@ export class ScreenshotOverlay {
     const sel = this.#selection;
     const hasSelection = sel && sel.w >= 10 && sel.h >= 10;
     const hasLayoutService = Boolean(this.#getActiveLayoutApi());
+    const showTranslated =
+      hasSelection && this.#translatedCanvas && this.#translatedVisible;
 
     const handles = hasSelection
       ? [
@@ -1021,8 +1037,29 @@ export class ScreenshotOverlay {
           />
         )}
 
-        {/* 选区内交互式版面线框层 */}
-        {hasSelection && this.#layoutState === "active" && (
+        {/* 译图覆盖在选区内，边框和操作条仍可见 */}
+        {showTranslated && (
+          <div
+            className="kt-screenshot-translated"
+            ref={(element) => {
+              if (!element || !this.#translatedCanvas) return;
+              this.#translatedCanvas.style.cssText =
+                "display:block;width:100%;height:100%;";
+              element.replaceChildren(this.#translatedCanvas);
+            }}
+            style={{
+              position: "absolute",
+              left: "var(--kt-selection-x)",
+              top: "var(--kt-selection-y)",
+              width: "var(--kt-selection-width)",
+              height: "var(--kt-selection-height)",
+              pointerEvents: "none",
+            }}
+          />
+        )}
+
+        {/* 选区内交互式版面线框层；译图显示时隐藏，避免挡住译文 */}
+        {hasSelection && this.#layoutState === "active" && !showTranslated && (
           <ImageLayoutOverlay
             regions={this.#layoutRegions}
             imageRect={{ left: sel.x, top: sel.y, width: sel.w, height: sel.h }}
@@ -1135,6 +1172,7 @@ export class ScreenshotOverlay {
     this.#selection = null;
     this.#layoutState = "idle";
     this.#layoutRegions = [];
+    this.#translatedCanvas = null;
 
     // 物理清除页面上所有残留的截图蒙版 DOM，确保彻底退出截图翻译状态
     document

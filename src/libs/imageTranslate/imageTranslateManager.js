@@ -12,11 +12,18 @@ import { CacheProvider } from "@emotion/react";
 import { APP_CONSTS } from "../../config/app";
 import { isolateShadowHost, mountShadowHost } from "../shadowHost";
 import { isIframe } from "../iframe";
+import { logger } from "../log";
 import { newI18n } from "../../config/i18n";
 import { checkScreenshotSupport } from "./screenshotSupport";
 import { ImageHoverDetector } from "./imageHoverDetector";
 import { ScreenshotOverlay } from "./screenshotOverlay";
 import { ImageSourceHighlight } from "./imageSourceHighlight";
+import {
+  TranslatedImageOverlay,
+  blobToCanvas,
+  imageSource,
+} from "./translatedImageOverlay";
+import { synthesizeTranslatedImage } from "./synthesizeImage";
 import ImageLayoutOverlay from "../../views/ImageTranslate/ImageLayoutOverlay";
 import { readImageAsBlob } from "./imageReader";
 import ImageTranslate from "../../views/ImageTranslate";
@@ -31,6 +38,11 @@ export class ImageTranslateManager {
   #hoverDetector = null;
   #screenshotOverlay = null;
   #sourceHighlight = new ImageSourceHighlight();
+
+  // 译图覆盖层：关闭弹窗后继续保留，由图片上的按钮单独移除
+  #translatedOverlay;
+  #overlayVersion = 0;
+  #currentImageSource = "";
 
   // 原图布局线框全局挂载
   #currentImageElement = null;
@@ -72,6 +84,15 @@ export class ImageTranslateManager {
     this.#onScreenshotSessionChange = onScreenshotSessionChange;
     this.#i18n = newI18n(this.#setting?.uiLang || "zh");
 
+    this.#translatedOverlay = new TranslatedImageOverlay({
+      i18n: this.#i18n,
+      onChange: (image) => {
+        if (this.#sourceType !== "image" || image !== this.#currentImageElement)
+          return;
+        this.#setOverlayState(this.#translatedOverlay.getState(image));
+      },
+    });
+
     // iframe 内部不启用悬停与截图，避免层级穿透与重叠冲突
     if (!this.#isIframe) {
       this.#initHoverDetector();
@@ -106,6 +127,8 @@ export class ImageTranslateManager {
       onToggleLayoutOverlay: (show, imageElement) => {
         if (imageElement !== this.#currentImageElement) return;
         this.#showLayoutOverlay = show;
+        // 线框对应原图文字，查看线框时切回原图。
+        if (show) this.#translatedOverlay.setVisible(imageElement, false);
         this.#renderLayoutOverlay();
       },
       onOpenBox: async ({
@@ -178,6 +201,53 @@ export class ImageTranslateManager {
     this.#render();
   }
 
+  #setOverlayState(overlayState) {
+    this.#boxProps = { ...this.#boxProps, overlayState };
+    this.#renderLayoutOverlay();
+    this.#render();
+  }
+
+  #setOverlayVisible(visible) {
+    if (this.#sourceType === "screenshot") {
+      this.#screenshotOverlay?.setTranslatedVisible?.(visible);
+      this.#setOverlayState(visible ? "shown" : "hidden");
+    } else {
+      this.#translatedOverlay.setVisible(this.#currentImageElement, visible);
+    }
+  }
+
+  /** 合成译图并覆盖到原图或截图选区。 */
+  async #overlayTranslation({ imageBlob, rows }) {
+    const version = ++this.#overlayVersion;
+    const requestVersion = this.#boxProps.requestVersion;
+    const isScreenshot = this.#sourceType === "screenshot";
+    const image = this.#currentImageElement;
+    const source = this.#currentImageSource;
+    if (!isScreenshot && !image) return;
+    const isCurrent = () =>
+      version === this.#overlayVersion &&
+      requestVersion === this.#boxProps.requestVersion;
+    let canvas;
+    try {
+      const blob = await synthesizeTranslatedImage(imageBlob, rows);
+      if (!isCurrent()) return;
+      if (!blob) throw new Error("Image synthesis returned no result.");
+      canvas = await blobToCanvas(blob);
+    } catch (err) {
+      logger.child("image-translate").warn("overlay.failed", err);
+      if (isCurrent()) this.#setOverlayState("failed");
+      return;
+    }
+    if (!isCurrent()) return;
+    if (isScreenshot) {
+      this.#screenshotOverlay?.setTranslatedImage?.(canvas);
+      this.#setOverlayState("shown");
+    } else if (image.isConnected && imageSource(image) === source) {
+      // 处理期间页面可能已换图，旧译图不能盖到新图片上。
+      this.#translatedOverlay.show(image, canvas);
+    }
+  }
+
   #initScreenshotOverlay() {
     this.#screenshotOverlay = new ScreenshotOverlay({
       i18n: this.#i18n,
@@ -246,6 +316,7 @@ export class ImageTranslateManager {
         this.#layoutRegions = [];
         this.#boxProps = {
           ...this.#boxProps,
+          overlayState: "",
           imageBlob: null,
           selectedRegions: null,
           initialAutoTranslate: false,
@@ -329,6 +400,12 @@ export class ImageTranslateManager {
               if (isCurrent() && imageElement)
                 this.#prepareImage(imageElement, this.#imageAction);
             }}
+            onTranslated={(result) => {
+              if (isCurrent()) this.#overlayTranslation(result);
+            }}
+            onToggleOverlay={(visible) => {
+              if (isCurrent()) this.#setOverlayVisible(visible);
+            }}
             onTaskStateChange={({ busy, requestVersion: version }) => {
               if (
                 version !== this.#boxProps.requestVersion ||
@@ -407,7 +484,9 @@ export class ImageTranslateManager {
     if (
       !this.#currentImageElement ||
       !this.#layoutRegions?.length ||
-      !this.#showLayoutOverlay
+      !this.#showLayoutOverlay ||
+      // 译图显示时隐藏线框，否则会挡住译文。
+      this.#translatedOverlay.getState(this.#currentImageElement) === "shown"
     ) {
       if (this.#layoutOverlayContainer) {
         this.#layoutOverlayContainer.style.display = "none";
@@ -501,6 +580,7 @@ export class ImageTranslateManager {
     this.#sourceType = sourceType;
     this.#ensureMounted();
     this.#currentImageElement = imageElement;
+    this.#currentImageSource = imageElement ? imageSource(imageElement) : "";
     this.#showLayoutOverlay = showLayoutOverlay;
     if (imageElement) {
       this.#sourceHighlight.highlight(imageElement);
@@ -532,6 +612,9 @@ export class ImageTranslateManager {
       selectedRegionsVersion: now,
       sourceBusy,
       sourceError: "",
+      overlayState: imageElement
+        ? this.#translatedOverlay.getState(imageElement)
+        : "",
     };
     this.#render();
   }
@@ -589,6 +672,7 @@ export class ImageTranslateManager {
   updateSetting(setting) {
     this.#setting = setting;
     this.#i18n = newI18n(this.#setting?.uiLang || "zh");
+    this.#translatedOverlay.updateI18n(this.#i18n);
     const layoutChanged = this.#hoverDetector?.updateConfig(
       this.#setting,
       this.#rule
@@ -615,6 +699,7 @@ export class ImageTranslateManager {
    */
   destroy() {
     this.closeBox();
+    this.#translatedOverlay.clear();
     this.#sourceHighlight?.clear();
     this.#sourceHighlight = null;
     this.#clearLayoutOverlay();

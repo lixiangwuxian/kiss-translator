@@ -47,6 +47,15 @@ jest.mock("../browser", () => ({
   },
 }));
 
+const mockSynthesize = jest.fn();
+jest.mock("./synthesizeImage", () => ({
+  synthesizeTranslatedImage: (...args) => mockSynthesize(...args),
+}));
+jest.mock("./translatedImageOverlay", () => ({
+  ...jest.requireActual("./translatedImageOverlay"),
+  blobToCanvas: async () => globalThis.document.createElement("canvas"),
+}));
+
 jest.mock("../../views/ImageTranslate", () => {
   const React = require("react");
   return jest.fn((props) =>
@@ -218,6 +227,58 @@ describe("ImageTranslateManager", () => {
     } finally {
       act(() => manager.destroy());
     }
+  });
+
+  test("keeps the translated overlay after closing and drops results for a replaced image", async () => {
+    const image = document.createElement("img");
+    image.src = "https://example.com/a.png";
+    image.getBoundingClientRect = () => ({
+      top: 0,
+      left: 0,
+      right: 400,
+      bottom: 300,
+      width: 400,
+      height: 300,
+    });
+    document.body.appendChild(image);
+    const manager = new ImageTranslateManager({ setting: {}, rule: {} });
+    const props = () => require("../../views/ImageTranslate").mock.lastCall[0];
+    const host = () => document.querySelector(".kt-image-translated-overlay");
+    const result = { imageBlob: new Blob(["image"]), rows: [] };
+    try {
+      await act(async () => manager.openImage(image, "all"));
+      mockSynthesize.mockResolvedValue(new Blob(["png"]));
+      await act(async () => props().onTranslated(result));
+      expect(host()).not.toBeNull();
+      expect(props().overlayState).toBe("shown");
+      act(() => props().onToggleOverlay(false));
+      expect(props().overlayState).toBe("hidden");
+      act(() => manager.closeBox());
+      expect(host()).not.toBeNull();
+
+      await act(async () => manager.openImage(image, "menu"));
+      expect(props().overlayState).toBe("hidden");
+      mockSynthesize.mockResolvedValue(null);
+      await act(async () => props().onTranslated(result));
+      expect(props().overlayState).toBe("failed");
+
+      let finish;
+      mockSynthesize.mockReturnValue(
+        new Promise((resolve) => {
+          finish = resolve;
+        })
+      );
+      act(() => props().onTranslated(result));
+      image.src = "https://example.com/b.png";
+      await act(async () => finish(new Blob(["png"])));
+      await act(
+        async () => new Promise((resolve) => requestAnimationFrame(resolve))
+      );
+      expect(host()).toBeNull();
+    } finally {
+      act(() => manager.destroy());
+    }
+    expect(host()).toBeNull();
   });
 
   describe("layout state across translation", () => {

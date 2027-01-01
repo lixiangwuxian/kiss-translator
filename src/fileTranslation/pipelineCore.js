@@ -17,8 +17,21 @@ import {
 } from "../providers/imageResult";
 import { getInputPolicy, invokeImageProvider } from "./imageProvider";
 import { buildImageParseInput } from "./imageParsing";
-import { recognitionFeature } from "./recognition";
+import { hasCompleteCoordinates, recognitionFeature } from "./recognition";
 import { getSettingWithDefault } from "../libs/storage";
+
+function boundingPolygon(points) {
+  const xs = points.map(([x]) => x);
+  const ys = points.map(([, y]) => y);
+  const [left, right] = [Math.min(...xs), Math.max(...xs)];
+  const [top, bottom] = [Math.min(...ys), Math.max(...ys)];
+  return [
+    [left, top],
+    [right, top],
+    [right, bottom],
+    [left, bottom],
+  ];
+}
 
 async function cropRegionBlob(bitmap, [left, top, right, bottom]) {
   let canvas;
@@ -276,6 +289,16 @@ export async function executeImageRecognition({
                       .join("\n"),
                 },
               ];
+          // 区域框常含留白或插图；识别服务给出完整的行坐标时，
+          // 另存文字的紧致范围，供译图覆盖使用，不影响原有区域坐标。
+          const textPoly =
+            !extended && hasCompleteCoordinates(cropResult.items || [])
+              ? boundingPolygon(
+                  cropResult.items
+                    .filter((item) => item.text?.trim())
+                    .flatMap((item) => item.poly)
+                )
+              : null;
           for (const item of cropItems) {
             if (!item.text?.trim() && !item.translation?.trim() && !item.error)
               continue;
@@ -289,6 +312,7 @@ export async function executeImageRecognition({
               poly: extended
                 ? null
                 : region.polygon.map(([x, y]) => [x * sx, y * sy]),
+              ...(textPoly && { textPoly: offsetPoly(textPoly) }),
               regionPoly: offsetPoly(item.regionPoly),
               type: item.type || region.type,
               order: region.order,

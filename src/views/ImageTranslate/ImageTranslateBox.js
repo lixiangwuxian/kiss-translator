@@ -21,6 +21,7 @@ import { sendBgMsg } from "../../libs/msg";
 import { blobToDataUrl } from "../../libs/imageTranslate/imageReader";
 import { browser } from "../../libs/browser";
 import { recognitionFeature } from "../../fileTranslation/recognition";
+import { overlayRows } from "../../libs/imageTranslate/translatedImageOverlay";
 import {
   automaticLayoutRegions,
   isStaleAutomaticLayout,
@@ -39,6 +40,9 @@ export default function ImageTranslateBox({
   onLayoutDetected,
   onSettingResetLayout,
   onTaskStateChange,
+  onTranslated,
+  onToggleOverlay,
+  overlayState = "",
   sourceBusy = false,
   sourceError = "",
   onCancelSource,
@@ -561,6 +565,23 @@ export default function ImageTranslateBox({
     runAction,
   ]);
 
+  // 翻译完成后把译文交给宿主覆盖到原图；每批结果只合成一次
+  const overlaidItemsRef = useRef(null);
+  const onTranslatedRef = useRef(onTranslated);
+  onTranslatedRef.current = onTranslated;
+  useEffect(() => {
+    if (!showBox || busy || sourceBusy || !imageBlob) return;
+    if (overlaidItemsRef.current === items) return;
+    const rows = overlayRows(items);
+    if (!rows.length) return;
+    overlaidItemsRef.current = items;
+    onTranslatedRef.current?.({ imageBlob, rows });
+  }, [showBox, busy, sourceBusy, imageBlob, items]);
+  const overlayUnavailable =
+    !busy &&
+    items.some((item) => item.translation?.trim()) &&
+    !overlayRows(items).length;
+
   // 关闭面板重置状态
   useEffect(() => {
     if (!showBox) {
@@ -623,6 +644,8 @@ export default function ImageTranslateBox({
               i18n={i18n}
             />
           }
+          overlayState={overlayUnavailable ? "unavailable" : overlayState}
+          onToggleOverlay={onToggleOverlay}
           items={items}
           recognitionErrors={recognitionErrors}
           busy={busy || sourceBusy}
