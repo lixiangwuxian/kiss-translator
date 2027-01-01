@@ -196,31 +196,28 @@ test("unsupported adapter and cancelled calls never send an image", async () => 
   expect(fetchData).not.toHaveBeenCalled();
 });
 
-test.each([
-  "OpenAI",
-  "OpenRouter",
-  "OrcaRouter",
-  "Requesty",
-  "Gemini",
-  "Claude",
-])(
-  "%s retains the current network vision capability boundary",
+test.each(["OpenAI", "Ollama", "OpenRouter", "Gemini", "Claude"])(
+  "%s exposes vision unless the user disables it",
   async (apiType) => {
     serviceSelection.supportsVlmApi.mockRestore();
-    const arrayBuffer = jest.fn(file.arrayBuffer);
+    const api = { apiType, sourceType: "network" };
+    expect(serviceSelection.supportsVlmApi(api)).toBe(true);
+
+    const disabled = { ...api, enabledCapabilities: ["translate"] };
     await expect(
-      recognizeNetworkImage(
-        { ...file, arrayBuffer },
-        {
-          apiType,
-          sourceType: "network",
-        },
-        "prompt"
-      )
+      recognizeNetworkImage(file, disabled, "prompt")
     ).rejects.toThrow("尚未接入");
-    expect(arrayBuffer).not.toHaveBeenCalled();
     expect(fetchData).not.toHaveBeenCalled();
-    expect(invokeScene).not.toHaveBeenCalled();
+  }
+);
+
+test.each(["Microsoft", "DeepL", "QwenMT"])(
+  "%s remains unavailable for vision",
+  (apiType) => {
+    serviceSelection.supportsVlmApi.mockRestore();
+    expect(
+      serviceSelection.supportsVlmApi({ apiType, sourceType: "network" })
+    ).toBe(false);
   }
 );
 

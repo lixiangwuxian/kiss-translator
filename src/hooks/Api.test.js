@@ -266,6 +266,7 @@ describe("useApiList", () => {
             "dictionary",
             "segmentSubtitle",
             "chat",
+            "parseImage",
           ],
           provider: expect.objectContaining({
             apiVersion: 1,

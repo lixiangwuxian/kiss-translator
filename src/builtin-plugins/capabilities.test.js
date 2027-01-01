@@ -11,31 +11,49 @@ jest.mock("../config/localModelTasks.json", () => ({
   models: { asr: "asr", llm: "llm", vlm: "ocr-vlm" },
 }));
 
+const snapshotApi = (apiType, names, enabledCapabilities) => ({
+  apiType,
+  enabledCapabilities,
+  provider: {
+    ...builtinServiceDefinitions[apiType],
+    apiVersion: 1,
+    capabilities: Object.fromEntries(
+      names.map((name) => [name, { handler: name, outputModes: ["complete"] }])
+    ),
+  },
+});
+
 test.each(
   Object.keys(builtinServiceDefinitions).filter(
-    (type) => type !== OPT_TRANS_LOCALAI
+    (type) =>
+      type !== OPT_TRANS_LOCALAI &&
+      !builtinServiceDefinitions[type].capabilities.chat
   )
-)("%s cannot regain VLM capability from an old saved descriptor", (apiType) => {
-  const api = {
-    apiType,
-    enabledCapabilities: ["parseImage"],
-    provider: {
-      ...builtinServiceDefinitions[apiType],
-      apiVersion: 1,
-      capabilities: {
-        parseImage: {
-          handler: "parseImage",
-          inputModalities: ["image"],
-          outputModes: ["complete"],
-        },
-      },
-    },
-  };
+)("%s cannot gain VLM capability from a saved descriptor", (apiType) => {
+  const api = snapshotApi(apiType, ["parseImage"], ["parseImage"]);
   expect(resolveBuiltinCapabilities(api)).not.toHaveProperty("parseImage");
-  expect(projectApiCapabilities(api).provider.capabilities).not.toHaveProperty(
+  expect(supportsVlmApi(api)).toBe(false);
+});
+
+test.each(
+  Object.keys(builtinServiceDefinitions).filter(
+    (type) =>
+      type !== OPT_TRANS_LOCALAI &&
+      builtinServiceDefinitions[type].capabilities.chat
+  )
+)("%s can enable VLM on an instance saved before vision support", (apiType) => {
+  const old = snapshotApi(apiType, ["translate", "chat"], ["translate"]);
+  expect(projectApiCapabilities(old).provider.capabilities).toHaveProperty(
     "parseImage"
   );
-  expect(supportsVlmApi(api)).toBe(false);
+  // 升级不会替用户自动启用，也不会带回快照中不存在的其他能力。
+  expect(supportsVlmApi(old)).toBe(false);
+  expect(projectApiCapabilities(old).provider.capabilities).not.toHaveProperty(
+    "dictionary"
+  );
+  expect(
+    supportsVlmApi({ ...old, enabledCapabilities: ["translate", "parseImage"] })
+  ).toBe(true);
 });
 
 test("supported native capabilities depend on model, independently of enabled selections", async () => {

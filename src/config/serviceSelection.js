@@ -38,7 +38,11 @@ export function projectApiCapabilities(api) {
       ...api.provider,
       capabilities: Object.fromEntries(
         Object.entries(resolveBuiltinCapabilities(api)).filter(
-          ([name]) => !api.provider || api.provider.capabilities?.[name]
+          ([name]) =>
+            !api.provider ||
+            api.provider.capabilities?.[name] ||
+            // 旧实例的快照早于视觉能力开放，且原生服务没有升级入口；是否启用仍由 enabledCapabilities 决定。
+            name === "parseImage"
         )
       ),
     },

@@ -92,14 +92,14 @@ test.each([undefined, {}, { systemPrompt: "Custom", userPrompt: "" }])(
   }
 );
 
-test("old network VLM selections and snapshots cannot invoke a removed native handler", async () => {
+test("saved VLM snapshots cannot invoke a service without a vision handler", async () => {
   const registry = createNativeRegistry(() => ({
-    apiType: OPT_TRANS_OPENAI,
+    apiType: "Microsoft",
     apiSlug: "old-vision",
     enabledCapabilities: ["parseImage"],
     provider: {
       apiVersion: 1,
-      implementation: { kind: "native", entry: OPT_TRANS_OPENAI },
+      implementation: { kind: "native", entry: "Microsoft" },
       capabilities: {
         parseImage: { handler: "parseImage", outputModes: ["complete"] },
       },

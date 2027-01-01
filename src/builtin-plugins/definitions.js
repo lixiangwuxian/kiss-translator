@@ -8,6 +8,8 @@ const textCapabilities = [
   "dictionary",
   "segmentSubtitle",
   "chat",
+  // 是否支持读图取决于具体模型，无法静态判断；由用户在识别服务中选择，或在“启用能力”中关闭。
+  "parseImage",
 ];
 const contracts = {
   BuiltinAI: {
