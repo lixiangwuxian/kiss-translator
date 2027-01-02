@@ -62,7 +62,7 @@ jobs:
           CI: "true"
         run: |
           pnpm install --frozen-lockfile --ignore-scripts
-          pnpm test --watch=false src/builtin-plugins src/views/Options/Apis.test.js
+          pnpm run test --watchAll=false src/builtin-plugins src/views/Options/Apis.test.js
 
       - name: Push
         if: steps.merge.outputs.changed == 'true'
